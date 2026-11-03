@@ -972,11 +972,12 @@ dependencies = [
 [[package]]
 name = "craft-update"
 version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c5a1cbfb5f9049f9270955caffb5bee5997aebf7#c5a1cbfb5f9049f9270955caffb5bee5997aebf7"
 dependencies = [
  "chrono",
  "dunce",
  "egui",
+ "egui_kittest",
+ "epaint_default_fonts",
  "flate2",
  "getrandom 0.3.4",
  "image",
@@ -990,6 +991,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "verifysign",
+ "web-time",
  "winreg",
  "winsafe",
  "zip 9.1.0",

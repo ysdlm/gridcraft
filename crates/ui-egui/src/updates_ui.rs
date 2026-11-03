@@ -35,6 +35,8 @@ pub(crate) fn start(app: &mut SheetApp, manual: bool) {
 }
 
 pub(crate) fn tick(app: &mut SheetApp, ctx: &egui::Context) {
+    // The vendored craft-update dialogs follow the app's interface language through this flag.
+    craft_update::set_ui_language_zh(app.ui.language == crate::i18n::Language::Zh);
     let rt = &mut app.updates_rt;
     if std::mem::take(&mut rt.manual) {
         rt.updater.check_now(ctx);

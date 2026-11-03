@@ -271,6 +271,16 @@ handling again for troubleshooting.
 | Fedora/RHEL/openSUSE | `gridcraft-<ver>-linux-x86_64.rpm` | `gridcraft-<ver>-linux-aarch64.rpm` | |
 | Tarball | `gridcraft-<ver>-linux-x86_64.tar.gz` | `gridcraft-<ver>-linux-aarch64.tar.gz` | Unpack anywhere |
 
+**If maximising the window logs you out of your desktop session:** the Linux app starts on
+OpenGL, not wgpu's Vulkan default, because resizing a Vulkan swapchain on the free `nouveau`
+driver has crashed the X server itself — Xorg segfaults while it draws the pixmaps the old
+swapchain handed it, and a session whose X server dies is logged out. Vulkan is reached only when
+OpenGL can't run, or when asked for (`WGPU_BACKEND=vulkan`); the log file records the choice
+(lines starting with `graphics:`). If the desktop still goes down, the crash is in Xorg's own
+GL path (`/var/log/Xorg.0.log`: "Caught signal 11"): running GridCraft with
+`LIBGL_ALWAYS_SOFTWARE=1` draws it entirely on the processor, and turning off Xorg's glamor
+acceleration fixes it for every application.
+
 ### FreeBSD
 
 | Build | File |

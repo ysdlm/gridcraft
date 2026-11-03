@@ -12,7 +12,7 @@
 #[cfg(target_os = "macos")]
 mod apple_events;
 mod control_server;
-#[cfg(any(target_os = "windows", target_os = "macos", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", test))]
 mod graphics;
 mod logging;
 #[cfg(target_os = "macos")]
@@ -312,6 +312,11 @@ fn main() -> eframe::Result<()> {
         log::warn!("sample {s}: {e}");
     }
     let mut app = SheetApp::new(session, services());
+    // On Linux and Windows the native title bar already shows the document name (with the
+    // system's min/max/close buttons), so our own title bar would duplicate it: the ribbon
+    // starts at the top instead. macOS keeps the custom title bar — the traffic lights live
+    // inside it and its native title text is hidden.
+    app.chrome.title_bar = cfg!(target_os = "macos");
     app.watch_desktop_theme();
     app.start_update_check();
     let control_port = control_port;
@@ -357,8 +362,9 @@ fn main() -> eframe::Result<()> {
         }));
     }
     // Before eframe creates the wgpu instance: Windows starts on DirectX 12, or OpenGL when
-    // DirectX 12 has no GPU driver, and never touches Vulkan unless asked (see graphics.rs).
-    #[cfg(target_os = "windows")]
+    // DirectX 12 has no GPU driver, and never touches Vulkan unless asked; Linux starts on OpenGL
+    // and only reaches Vulkan when its EGL can't run wgpu (see graphics.rs).
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     let backend_override = eframe::wgpu::Backends::from_env();
     #[cfg(target_os = "windows")]
     let (options, first_backends) = {
@@ -366,7 +372,13 @@ fn main() -> eframe::Result<()> {
         let backends = graphics::configure(&mut options, backend_override);
         (options, backends)
     };
-    #[cfg(target_os = "windows")]
+    #[cfg(target_os = "linux")]
+    let (options, first_backends) = {
+        let mut options = options;
+        let backends = graphics::configure_linux(&mut options, backend_override);
+        (options, backends)
+    };
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     let retry_options = options.clone();
     // Registered before the event loop starts, so it catches the Finder event that launched us as
     // well as later ones. Lives until the event loop returns; the app creator only borrows it.
@@ -407,7 +419,7 @@ fn main() -> eframe::Result<()> {
     let result = run(options);
     // A graphics error before the app existed: start once more with the other backend (eframe
     // reuses its event loop for the second run). Errors after that, or from winit, are returned.
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     if let Err(eframe::Error::Wgpu(e)) = &result
         && let Some(app) = pending.take()
         && let Some(backends) = graphics::fallback_backends(backend_override, first_backends)

@@ -2,7 +2,9 @@
 //!
 //! `cargo run --release -p gridcraft-ui-egui --example snapshot -- [--sample sales] [--in file.xlsx]
 //!  [--size 1440x900] [--scale 2] [--cmd 'id={json}']... [--tab Insert] [--dark] [--language en|es|zh|ja|ko|ru|pt|de|cs|fr|tr]
-//!  [--pane name] [--object id] [--dialog 'name={json}'] [--refedit key=A1:B2] [--hf-edit header|footer] out.png`
+//!  [--pane name] [--object id] [--dialog 'name={json}'] [--refedit key=A1:B2]
+//!  [--backstage home|new|open|info|saveAs|print|export|options|account]
+//!  [--hf-edit header|footer] out.png`
 //!
 //! `--refedit key=range` collapses the open dialog to its reference box `key`, then selects
 //! `range` on the grid, as a person picking a range for that box does.
@@ -23,6 +25,7 @@ fn main() {
     let mut pane: Option<String> = None;
     let mut chart: Option<u32> = None;
     let mut dialog: Option<String> = None;
+    let mut backstage: Option<String> = None;
     let mut language: Option<String> = None;
     let mut hf_edit: Option<String> = None;
     let mut refedit: Option<String> = None;
@@ -80,6 +83,10 @@ fn main() {
                 i += 1;
                 hf_edit = args.get(i).cloned();
             }
+            "--backstage" => {
+                i += 1;
+                backstage = args.get(i).cloned();
+            }
             "--language" => {
                 i += 1;
                 language = args.get(i).cloned();
@@ -125,6 +132,10 @@ fn main() {
                 }
                 app.grid.pane = pane;
                 app.select_object_id(chart);
+                if let Some(p) = backstage.as_deref() {
+                    let page = gridcraft_ui_egui::backstage::Page::parse(p).unwrap_or(gridcraft_ui_egui::backstage::Page::Home);
+                    app.open_backstage(page);
+                }
                 if let Some(d) = &dialog {
                     let (name, p) =
                         d.split_once('=').map(|(a, b)| (a, serde_json::from_str(b).unwrap_or(json!({})))).unwrap_or((d.as_str(), json!({})));
@@ -154,4 +165,14 @@ fn main() {
     let img = harness.render().expect("render");
     img.save(&out).expect("save png");
     eprintln!("wrote {out} ({}x{})", img.width(), img.height());
+    // `GRIDCRAFT_I18N_TRACE=/tmp/…` collects the labels this run could not translate, so a
+    // localization pass can be measured instead of grepped.
+    if let Some(path) = std::env::var_os("GRIDCRAFT_I18N_TRACE") {
+        let mut merged: std::collections::BTreeSet<String> =
+            std::fs::read_to_string(&path).unwrap_or_default().lines().filter(|line| !line.is_empty()).map(str::to_string).collect();
+        merged.extend(gridcraft_ui_egui::i18n::untranslated());
+        let mut text = merged.into_iter().collect::<Vec<_>>().join("\n");
+        text.push('\n');
+        let _ = std::fs::write(&path, text);
+    }
 }

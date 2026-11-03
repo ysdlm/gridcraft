@@ -13,10 +13,12 @@
 // round, so those two carry their own `allow`.
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
+#[cfg(any(target_os = "windows", test))]
+use eframe::wgpu::DeviceType;
 use eframe::{
     NativeOptions,
     egui_wgpu::WgpuSetup,
-    wgpu::{Backends, DeviceType, Dx12Compiler, InstanceFlags},
+    wgpu::{Backends, Dx12Compiler, InstanceFlags},
 };
 
 /// wgpu compiles its indirect-call validation compute shaders inside `request_device`. On Intel
@@ -43,6 +45,7 @@ pub fn configure_indirect_validation(options: &mut NativeOptions, skip: bool) {
 
 /// What the start-up probe learned about one DirectX 12 adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg(any(target_os = "windows", test))]
 pub struct Dx12Adapter {
     /// `Cpu` is WARP (Microsoft's software rasteriser): it works, but every frame is drawn on the
     /// processor, which makes the app lag on older machines.
@@ -62,6 +65,7 @@ pub struct Dx12Adapter {
 /// enabled next to GL as a last resort for machines without an OpenGL driver either (virtual
 /// machines): wgpu prefers any GPU over a software adapter, so it's only picked when GL has
 /// nothing better. Vulkan is never part of the default.
+#[cfg(any(target_os = "windows", test))]
 pub fn choose_backends(backend_override: Option<Backends>, dx12_adapters: &[Dx12Adapter]) -> Backends {
     if let Some(backends) = backend_override {
         return backends;
@@ -79,14 +83,21 @@ pub fn choose_backends(backend_override: Option<Backends>, dx12_adapters: &[Dx12
 }
 
 /// The backends for a second start when the first one failed with a graphics error before the
-/// app was created (no adapter, no device, no surface): the other one of DirectX 12 and OpenGL.
-/// `None` when `WGPU_BACKEND` chose the backends (the user asked for exactly those) or the first
-/// start already tried both. Never Vulkan (#120).
+/// app was created (no adapter, no device, no surface): the other one of DirectX 12 and OpenGL on
+/// Windows, of OpenGL and Vulkan on Linux. `None` when `WGPU_BACKEND` chose the backends (the user
+/// asked for exactly those) or the first start already tried both.
 pub fn fallback_backends(backend_override: Option<Backends>, first: Backends) -> Option<Backends> {
     if backend_override.is_some() {
         return None;
     }
-    let rest = (Backends::DX12 | Backends::GL).difference(first);
+    // Windows never falls back to Vulkan (#120): a Vulkan-less default there is deliberate.
+    #[cfg(target_os = "windows")]
+    let all = Backends::DX12 | Backends::GL;
+    // On Linux Vulkan is only ever reached this way (see `linux_backends`): OpenGL first, and
+    // Vulkan when a machine's EGL can't give wgpu what it needs.
+    #[cfg(not(target_os = "windows"))]
+    let all = Backends::GL | Backends::VULKAN;
+    let rest = all.difference(first);
     (!rest.is_empty()).then_some(rest)
 }
 
@@ -116,6 +127,29 @@ pub fn configure_backends(options: &mut NativeOptions, backends: Backends) {
         // mutating process environment variables.
         create.instance_descriptor.backends = backends;
     }
+}
+
+/// The backends to initialize on Linux.
+///
+/// wgpu's default there is Vulkan, which on a card driven by the free `nouveau` driver means NVK.
+/// Resizing one of those swapchains — the maximise button, a double click on the title bar — has
+/// taken the *X server* down with it on Deepin 25: Xorg segfaults in mesa's copy path while
+/// drawing the DRI3 pixmaps the previous swapchain handed it, and a desktop whose X server dies
+/// logs the user out. OpenGL is the path every other app on that desktop already takes, and the
+/// one the server itself runs glamor on, instead of a second, younger driver racing it for the
+/// same GPU buffers. Same rule as #120: a driver nobody has verified stays out of the default,
+/// and `WGPU_BACKEND` still gets exactly what it asks for.
+pub fn linux_backends(backend_override: Option<Backends>) -> Backends {
+    backend_override.unwrap_or(Backends::GL)
+}
+
+/// Applies [`linux_backends`] to `options` and returns them (see [`configure`] for Windows).
+#[cfg(target_os = "linux")]
+pub fn configure_linux(options: &mut NativeOptions, backend_override: Option<Backends>) -> Backends {
+    let backends = linux_backends(backend_override);
+    log::info!("graphics: backends {backends:?}");
+    configure_backends(options, backends);
+    backends
 }
 
 /// Chooses the backends ([`choose_backends`]), applies them to `options` and returns them.
@@ -231,6 +265,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "windows")]
     fn windows_default_never_initializes_vulkan() {
         // eframe's own default (PRIMARY | GL) would initialize Vulkan and OpenGL as well.
         let WgpuSetup::CreateNew(eframe_default) = NativeOptions::default().wgpu_options.wgpu_setup else {
@@ -278,11 +313,33 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "windows")]
     fn failed_start_retries_with_the_other_backend() {
         assert_eq!(fallback_backends(None, Backends::DX12), Some(Backends::GL));
         assert_eq!(fallback_backends(None, Backends::GL), Some(Backends::DX12));
         // Both were already tried: nothing left to fall back to.
         assert_eq!(fallback_backends(None, Backends::DX12 | Backends::GL), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn linux_starts_on_opengl_and_only_reaches_vulkan_as_a_fallback() {
+        // Resizing a Vulkan swapchain on nouveau (NVK) has taken the X server down and logged the
+        // session out; OpenGL is what every other app on that desktop already uses.
+        assert_eq!(linux_backends(None), Backends::GL);
+        assert_eq!(configured_backends(linux_backends(None)), Backends::GL);
+        assert_eq!(fallback_backends(None, Backends::GL), Some(Backends::VULKAN));
+        assert_eq!(fallback_backends(None, Backends::VULKAN), Some(Backends::GL));
+        // Both were already tried: nothing left to fall back to.
+        assert_eq!(fallback_backends(None, Backends::GL | Backends::VULKAN), None);
+    }
+
+    #[test]
+    fn the_backend_override_wins_on_every_platform() {
+        for backends in [Backends::VULKAN, Backends::GL, Backends::DX12] {
+            assert_eq!(linux_backends(Some(backends)), backends);
+            assert_eq!(fallback_backends(Some(backends), backends), None);
+        }
     }
 
     #[test]

@@ -13,6 +13,7 @@ use serde_json::json;
 
 type Harness = egui_kittest::Harness<'static, SheetApp>;
 
+/// An empty workbook in a 1200×800 window, laid out and settled.
 fn harness() -> Harness {
     let mut session = Session::new();
     session.new_workbook();
@@ -27,6 +28,7 @@ fn harness() -> Harness {
     h
 }
 
+/// Move to `pos`, press and release the primary button there, and settle.
 fn click(h: &mut Harness, pos: egui::Pos2) {
     h.input_mut().events.push(Event::PointerMoved(pos));
     for pressed in [true, false] {
@@ -35,22 +37,26 @@ fn click(h: &mut Harness, pos: egui::Pos2) {
     h.run_steps(4);
 }
 
+/// Move to `pos` and return the cursor the app asks for, after it settles.
 fn hover(h: &mut Harness, pos: egui::Pos2) -> CursorIcon {
     h.input_mut().events.push(Event::PointerMoved(pos));
     h.run_steps(3);
     h.output().platform_output.cursor_icon
 }
 
+/// The on-screen rectangle of the widget labelled `label`.
 fn rect(h: &Harness, label: &str) -> Rect {
     h.get_by_label(label).rect()
 }
 
+/// Press the primary button at `pos` and keep it down: a stroke needs a held drag.
 fn press(h: &mut Harness, pos: Pos2) {
     h.input_mut().events.push(Event::PointerMoved(pos));
     h.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
     h.run_steps(2);
 }
 
+/// Release the primary button at `pos`.
 fn release(h: &mut Harness, pos: Pos2) {
     h.input_mut().events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run_steps(2);
@@ -70,6 +76,7 @@ fn open_size_menu(h: &mut Harness) {
     assert!(h.query_by_label("A4").is_some(), "the Size menu opens");
 }
 
+/// Turn the pen on with the default blue at 2 pt.
 fn pen_on(h: &mut Harness) {
     h.state_mut().session.execute("draw.pen", json!({"on": true, "color": "#1F5FC9", "width": 2.0})).expect("the pen turns on");
     h.run_steps(2);

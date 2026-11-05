@@ -39,7 +39,13 @@ pub(super) fn update_cursor(app: &mut SheetApp, ui: &egui::Ui, resp: &egui::Resp
     // Draw tools own the cursor over cells, including while recording a stroke — but not through a
     // menu or a dialog drawn above the sheet: the pointer there belongs to the popup, and the
     // crosshair it left behind stayed until the pointer crossed out of the grid.
-    if !app.session.draw_tool.is_empty() && in_cells && !popup_over(ctx, screen, ui.layer_id()) {
+    let over_popup = popup_over(ctx, screen, ui.layer_id());
+    if over_popup && !app.session.draw_tool.is_empty() {
+        // Over the popup the grid sets nothing — and must not fall through either: a stroke dragged
+        // into a menu left the popup with the cell cursor showing underneath it.
+        return;
+    }
+    if !app.session.draw_tool.is_empty() && in_cells {
         ctx.set_cursor_icon(CursorIcon::Crosshair);
         return;
     }

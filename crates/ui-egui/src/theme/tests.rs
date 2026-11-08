@@ -38,7 +38,14 @@ fn craft_fonts_are_the_last_fallback_in_every_family() {
     }
     for (family, chain) in &fonts.families {
         let first = chain.iter().position(|k| k.starts_with("craft-")).unwrap_or(chain.len());
-        assert_eq!(&chain[first..], expected.as_slice(), "{family:?} must end with exactly the permitted craft faces in manifest order");
+        // Non-first faces carry a baseline-alignment variant key (`face@first`); strip it
+        // before comparing with the manifest keys.
+        let bases: Vec<&str> = chain[first..].iter().map(|k| k.split_once('@').map_or(k.as_str(), |(b, _)| b)).collect();
+        assert_eq!(
+            bases,
+            expected.iter().map(String::as_str).collect::<Vec<_>>(),
+            "{family:?} must end with exactly the permitted craft faces in manifest order"
+        );
     }
 }
 
@@ -154,7 +161,14 @@ fn following_faces_carry_a_baseline_shift_matching_their_metrics() {
         if gap.abs() < 0.005 {
             continue;
         }
-        assert!((vfd.tweak.y_offset_factor + gap).abs() < 1e-4, "{key}: shift {} ≠ −gap {gap}", vfd.tweak.y_offset_factor);
+        // epaint applies the shift as `font_size · tweak.scale · y_offset_factor`, so the drawn
+        // shift matches the gap through the face's own scale.
+        assert!(
+            (vfd.tweak.y_offset_factor * fd.tweak.scale + gap).abs() < 1e-4,
+            "{key}: shift {} · scale {} ≠ −gap {gap}",
+            vfd.tweak.y_offset_factor,
+            fd.tweak.scale
+        );
     }
 }
 

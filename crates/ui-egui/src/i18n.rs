@@ -482,6 +482,18 @@ fn name_sort_key(name: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The command palette translates every engine command's label and menu path (see
+    /// `command_search`), so a Chinese interface must not fall back to English there.
+    #[test]
+    fn every_engine_command_label_and_menu_part_has_a_chinese_translation() {
+        for spec in gridcraft_engine::cmd::command_specs() {
+            assert!(zh::translate(spec.label).is_some(), "command {} label {:?} has no zh entry", spec.id, spec.label);
+            for part in spec.menu {
+                assert!(zh::translate(part).is_some(), "command {} menu part {:?} has no zh entry", spec.id, part);
+            }
+        }
+    }
+
     /// Help tables are sorted and unique: lookups binary-search them.
     #[test]
     fn function_help_tables_are_sorted_and_unique() {

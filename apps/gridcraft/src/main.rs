@@ -325,11 +325,9 @@ fn main() -> eframe::Result<()> {
         log::warn!("sample {s}: {e}");
     }
     let mut app = SheetApp::new(session, services());
-    // On Linux and Windows the native title bar already shows the document name (with the
-    // system's min/max/close buttons), so our own title bar would duplicate it: the ribbon
-    // starts at the top instead. macOS keeps the custom title bar — the traffic lights live
-    // inside it and its native title text is hidden.
-    app.chrome.title_bar = cfg!(target_os = "macos");
+    // Keep the default `Chrome { title_bar: true, .. }`: upstream #192 hides the native frame on
+    // Linux and the in-app title bar replaces it. (A stale local snapshot forced this to macOS
+    // only, which left frameless UOS builds with nothing to drag the window by.)
     app.watch_desktop_theme();
     app.start_update_check();
     let control_port = control_port;

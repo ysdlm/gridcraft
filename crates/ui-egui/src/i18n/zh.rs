@@ -2327,6 +2327,10 @@ pub(super) fn translate(text: &str) -> Option<&'static str> {
         "\\@char has non-numeric argument {argument}" => "\\@char 的参数 {argument} 不是数字",
         "\\@char with invalid code point {code}" => "\\@char 的码位 {code} 无效",
         "Invalid environment name character: {character}" => "环境名称中有无效字符: {character}",
+        "Fill Days" => "以天数填充",
+        "Fill Weekdays" => "以工作日填充",
+        "Fill Months" => "以月填充",
+        "Fill Years" => "以年填充",
         _ => return None,
     })
 }

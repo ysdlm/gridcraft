@@ -50,7 +50,7 @@ pub fn place(app: &mut SheetApp, ui: &Ui, resp: &egui::Response, geo: &Geo, sh: 
         return false;
     };
     let ctx = ui.ctx().clone();
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if crate::framework::escape_pressed(&ctx) {
         app.grid.placing = None;
         app.grid.place_start = None;
         return true;
@@ -468,7 +468,11 @@ pub fn open_format(app: &SheetApp, params: &Json) -> Option<Dialog> {
         "print": c.print,
         "locked": c.locked,
     });
-    let title = if text_only { app.ui.language.tr("Edit Text").to_string() } else { app.ui.language.tr_fill("Format Control: {name}", &[("name", &c.display_name())]) };
+    let title = if text_only {
+        app.ui.language.tr("Edit Text").to_string()
+    } else {
+        app.ui.language.tr_fill("Format Control: {name}", &[("name", &c.display_name())])
+    };
     Some(Dialog::custom("formatControl", &title, v))
 }
 
